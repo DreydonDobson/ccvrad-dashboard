@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>National Vehicle Registry &amp; Anti-Theft Dashboard</title>
+
+    <!-- Internal CSS (required by the RFP: all styles live in this <style> block) -->
+    <style>
+        /* ---------- Base ---------- */
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            font-family: "Segoe UI", Arial, sans-serif;
+            background-color: #f4f6f9;
+            color: #1f2933;
+            line-height: 1.5;
+        }
+
+        /* ---------- Header ---------- */
+        header {
+            background-color: #12355b;
+            color: #ffffff;
+            padding: 28px 40px;
+        }
+
+        header h1 {
+            margin: 0 0 6px 0;
+            font-size: 1.9rem;
+        }
+
+        header p {
+            margin: 0;
+            max-width: 820px;
+            color: #d6e2f0;
+        }
+
+        main {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 30px 40px 50px;
+        }
+
+        /* ---------- Error box (only shown if the feeds can't be loaded) ---------- */
+        .error-box {
+            background-color: #fee2e2;
+            border: 1px solid #f5a3a3;
+            color: #7a1414;
+            border-radius: 8px;
+            padding: 14px 18px;
+            margin-bottom: 28px;
+        }
+
+        /* ---------- Summary metrics ---------- */
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 18px;
+            margin-bottom: 36px;
+        }
+
+        .metric-card {
+            background-color: #ffffff;
+            border-radius: 8px;
+            padding: 18px 20px;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+        }
+
+        .metric-card .value {
+            display: block;
+            font-size: 2.1rem;
+            font-weight: 700;
+            color: #12355b;
+        }
+
+        .metric-card .label {
+            font-size: 0.9rem;
+            color: #52606d;
+        }
+
+        .metric-card.alert .value { color: #b42318; }
+
+        /* ---------- Sections and tables ---------- */
+        section { margin-bottom: 40px; }
+
+        section h2 {
+            margin: 0 0 4px 0;
+            font-size: 1.35rem;
+            color: #12355b;
+        }
+
+        .source {
+            margin: 0 0 12px 0;
+            font-size: 0.9rem;
+            color: #52606d;
+        }
+
+        /* Lets wide tables scroll sideways on phones instead of breaking the layout */
+        .table-wrapper {
+            overflow-x: auto;
+            background-color: #ffffff;
+            border-radius: 8px;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;          /* required: single borders */
+            min-width: 760px;
+        }
+
+        caption {
+            text-align: left;
+            padding: 10px 14px;
+            font-weight: 600;
+            color: #323f4b;
+        }
+
+        th, td {
+            padding: 11px 14px;                 /* required: cell padding */
+            text-align: left;
+            border-bottom: 1px solid #e4e7eb;
+        }
+
+        thead th {
+            background-color: #12355b;          /* required: header contrast */
+            color: #ffffff;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        tbody tr:nth-child(even) {
+            background-color: #f5f7fa;          /* required: subtle zebra striping */
+        }
+
+        tbody tr:hover {
+            background-color: #dbeafe;          /* required: interactive row hover */
+            cursor: default;
+        }
+
+        .placeholder {
+            color: #7b8794;
+            font-style: italic;
+        }
+
+        .vin {
+            font-family: Consolas, "Courier New", monospace;
+            font-size: 0.9rem;
+        }
+
+        /* Status badges */
+        .status {
+            display: inline-block;
+            padding: 2px 10px;
+            border-radius: 12px;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+        .status-active   { background-color: #dcfce7; color: #166534; }
+        .status-stolen   { background-color: #fee2e2; color: #b42318; }
+        .status-exported { background-color: #e5e7eb; color: #374151; }
+
+        footer {
+            text-align: center;
+            font-size: 0.85rem;
+            color: #7b8794;
+            padding: 20px;
+        }
+
+        /* ---------- Responsive ---------- */
+        @media (max-width: 700px) {
+            header, main { padding-left: 18px; padding-right: 18px; }
+            header h1 { font-size: 1.5rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>National Vehicle Registry &amp; Anti-Theft Dashboard</h1>
+        <p>
+            A proof-of-concept that brings provincial vehicle registries into one
+            central database, so police, border services and insurers can spot
+            stolen vehicles moved across provincial borders.
+        </p>
+    </header>
+
+    <main>
+
+        <!-- Shown only if a feed can't be loaded (for example, the page was double-clicked) -->
+        <div class="error-box" id="error-box" hidden>
+            <strong>The feeds could not be loaded.</strong>
+            Open this page with VS Code Live Server (right-click index.html &gt; Open with Live Server).
+            Browsers block a double-clicked page from reading other files.
+        </div>
+
+        <!-- Summary metrics: counted from the two feeds -->
+        <div class="metrics">
+            <div class="metric-card">
+                <span class="value" id="total-vehicles">0</span>
+                <span class="label">Vehicles in provincial feeds</span>
+            </div>
+            <div class="metric-card alert">
+                <span class="value" id="stolen-vehicles">0</span>
+                <span class="label">Flagged as stolen</span>
+            </div>
+            <div class="metric-card">
+                <span class="value" id="exported-vehicles">0</span>
+                <span class="label">Exported out of Canada</span>
+            </div>
+            <div class="metric-card">
+                <span class="value" id="provinces-reporting">0</span>
+                <span class="label">Provinces reporting</span>
+            </div>
+        </div>
+
+        <!-- Table 1: filled from Province_A_Data.xml -->
+        <section>
+            <h2>Table 1: Ontario Registry</h2>
+            <p class="source">Source: Province_A_Data.xml (XML feed, Ontario server: https://DreydonDobson.github.io/ccvrad-ontario-feed/Province_A_Data.xml)</p>
+            <div class="table-wrapper">
+                <table>
+                    <caption>Ontario vehicles and current owners</caption>
+                    <thead>
+                        <tr>
+                            <th>VIN</th>
+                            <th>Make</th>
+                            <th>Model</th>
+                            <th>Year</th>
+                            <th>Color</th>
+                            <th>Plate</th>
+                            <th>Owner</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="xml-table"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Table 2: filled from Province_B_Data.json -->
+        <section>
+            <h2>Table 2: Quebec Registry</h2>
+            <p class="source">Source: Province_B_Data.json (JSON feed, Quebec server: https://DreydonDobson.github.io/ccvrad-quebec-feed/Province_B_Data.json)</p>
+            <div class="table-wrapper">
+                <table>
+                    <caption>Quebec vehicles and current owners</caption>
+                    <thead>
+                        <tr>
+                            <th>VIN</th>
+                            <th>Make</th>
+                            <th>Model</th>
+                            <th>Year</th>
+                            <th>Color</th>
+                            <th>Plate</th>
+                            <th>Owner</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="json-table"></tbody>
+                </table>
+            </div>
+        </section>
+
+    </main>
+
+    <footer>
+        COMP 1020 Final Project &middot; Team Databasers &middot; Proof of concept with fictional sample data
+    </footer>
+
+    <script>
+        // The tables are NOT typed into this page. This script reads the two
+        // feed files and builds every table row from them.
+
+        // Running totals for the summary cards
+        let totalVehicleCount = 0;
+        let stolenVehicleCount = 0;
+        let exportedVehicleCount = 0;
+        let provincesReportingCount = 0;
+
+        // Adds one vehicle as a row in a table body.
+        // textContent is used so the data is shown as plain text.
+        function addVehicleRow(tableBody, vin, make, model, year, color, plateNumber, ownerName, vehicleStatus) {
+            const tableRow = document.createElement("tr");
+            const cellValues = [vin, make, model, year, color, plateNumber, ownerName];
+
+            for (let cellIndex = 0; cellIndex < cellValues.length; cellIndex++) {
+                const tableCell = document.createElement("td");
+                tableCell.textContent = cellValues[cellIndex];
+                if (cellIndex === 0) {
+                    tableCell.className = "vin";      // first column is the VIN
+                }
+                tableRow.appendChild(tableCell);
+            }
+
+            // Status badge, coloured by its CSS class (status-active, status-stolen, status-exported)
+            const statusCell = document.createElement("td");
+            const statusBadge = document.createElement("span");
+            statusBadge.className = "status status-" + vehicleStatus.toLowerCase();
+            statusBadge.textContent = vehicleStatus;
+            statusCell.appendChild(statusBadge);
+            tableRow.appendChild(statusCell);
+
+            tableBody.appendChild(tableRow);
+
+            totalVehicleCount++;
+            if (vehicleStatus === "Stolen") stolenVehicleCount++;
+            if (vehicleStatus === "Exported") exportedVehicleCount++;
+        }
+
+        // Writes the running totals into the four summary cards
+        function updateSummaryMetrics() {
+            document.getElementById("total-vehicles").textContent = totalVehicleCount;
+            document.getElementById("stolen-vehicles").textContent = stolenVehicleCount;
+            document.getElementById("exported-vehicles").textContent = exportedVehicleCount;
+            document.getElementById("provinces-reporting").textContent = provincesReportingCount;
+        }
+
+        // Shows the red message box when a feed can't be loaded
+        function showLoadError(loadError) {
+            console.log(loadError);
+            document.getElementById("error-box").hidden = false;
+        }
+
+        // Returns the text of the first <tagName> element inside a parent element
+        function getElementText(parentElement, tagName) {
+            return parentElement.getElementsByTagName(tagName)[0].textContent;
+        }
+
+        // Each province's feed comes from its own server (GitHub Pages: one site per province).
+        const ONTARIO_FEED_URL = "https://DreydonDobson.github.io/ccvrad-ontario-feed/Province_A_Data.xml";
+        const QUEBEC_FEED_URL = "https://DreydonDobson.github.io/ccvrad-quebec-feed/Province_B_Data.json";
+
+        // ---------- Table 1: XML feed (XMLHttpRequest) ----------
+        // responseXML gives us the file as XML elements we can search by tag name.
+        const xmlRequest = new XMLHttpRequest();
+        xmlRequest.open("GET", ONTARIO_FEED_URL);
+        xmlRequest.overrideMimeType("text/xml");
+        xmlRequest.onload = function () {
+            if (xmlRequest.status !== 200 || !xmlRequest.responseXML) {
+                showLoadError(new Error("Could not load the XML feed, status " + xmlRequest.status));
+                return;
+            }
+            const ontarioTableBody = document.getElementById("xml-table");
+            const vehicleElements = xmlRequest.responseXML.getElementsByTagName("Vehicle");
+
+            for (let vehicleIndex = 0; vehicleIndex < vehicleElements.length; vehicleIndex++) {
+                const vehicleElement = vehicleElements[vehicleIndex];
+                addVehicleRow(ontarioTableBody,
+                    vehicleElement.getAttribute("vin"),                 // vin="..." attribute
+                    getElementText(vehicleElement, "Make"),
+                    getElementText(vehicleElement, "Model"),
+                    getElementText(vehicleElement, "Year"),
+                    getElementText(vehicleElement, "Color"),
+                    getElementText(vehicleElement, "PlateNumber"),      // nested inside <Registration>
+                    getElementText(vehicleElement, "FullName"),         // nested inside <Owner>
+                    vehicleElement.getAttribute("status"));             // status="..." attribute
+            }
+            provincesReportingCount++;
+            updateSummaryMetrics();
+        };
+        xmlRequest.onerror = showLoadError;
+        xmlRequest.send();
+
+        // ---------- Table 2: JSON feed (fetch, then, catch) ----------
+        fetch(QUEBEC_FEED_URL)
+            .then(function (jsonResponse) {
+                if (!jsonResponse.ok) {
+                    throw new Error("Could not load the JSON feed, status " + jsonResponse.status);
+                }
+                return jsonResponse.json();
+            })
+            .then(function (quebecFeed) {
+                const quebecTableBody = document.getElementById("json-table");
+                quebecFeed.vehicles.forEach(function (vehicle) {
+                    addVehicleRow(quebecTableBody,
+                        vehicle.vin,
+                        vehicle.technical.make,                 // nested "technical" object
+                        vehicle.technical.model,
+                        vehicle.technical.year,
+                        vehicle.technical.color,
+                        vehicle.registration.plateNumber,       // nested "registration" object
+                        vehicle.owner.fullName,                 // nested "owner" object
+                        vehicle.status);
+                });
+                provincesReportingCount++;
+                updateSummaryMetrics();
+            })
+            .catch(showLoadError);
+    </script>
+
+</body>
+</html>
